@@ -1,0 +1,203 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
+  <title>Museu de Bolso AR</title>
+  <script src="https://unpkg.com/three@0.126.0/build/three.js"></script>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #222; background: #0b0b0b; }
+
+    /* Container inicial (antes de entrar no AR) */
+    .intro {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(1200px 600px at 50% 40%, rgba(255,64,129,0.12), rgba(11,11,11,0.95));
+      z-index: 1000;
+    }
+    .intro-card {
+      max-width: 800px;
+      width: 100%;
+      background: rgba(22,22,22,0.7);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 20px;
+      padding: 32px;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    }
+    .intro h1 {
+      margin: 0 0 12px;
+      font-size: 32px;
+      line-height: 1.2;
+      color: #fff;
+    }
+    .intro p {
+      margin: 0 0 22px;
+      font-size: 16px;
+      line-height: 1.6;
+      color: #e7e7e7;
+    }
+
+    /* Estilo do botão para ficar bonito e fácil de clicar */
+    #ar-button {
+      display: inline-block;
+      padding: 14px 26px;
+      background: linear-gradient(135deg, #ff4081, #ff6fa3);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      box-shadow: 0 8px 18px rgba(255,64,129,0.35);
+      cursor: pointer;
+    }
+    #ar-button:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+    #ar-button:active {
+      transform: translateY(0);
+      box-shadow: 0 6px 14px rgba(255,64,129,0.28);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Tela inicial / Intro -->
+  <div class="intro" id="intro">
+    <div class="intro-card">
+      <h1>Bem-vindo ao Museu Virtual</h1>
+      <p>
+        Explore esculturas digitais em realidade aumentada diretamente no seu ambiente. 
+        Ao entrar, você verá uma obra em 3D posicionada à sua frente. Toque na tela para alternar entre
+        diferentes peças (nó, diamante e esfera), observe os detalhes e mova-se ao redor para apreciar 
+        luzes e reflexos como em uma galeria real.
+      </p>
+
+      <button id="ar-button" onclick="activateXR()">Entrar no Museu</button>
+      <p style="margin-top:12px; font-size:13px; color:#bdbdbd;">
+        Dica: use um dispositivo com suporte a WebXR/AR e permita acesso à câmera.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    async function activateXR() {
+      // Oculta a tela inicial
+      const intro = document.getElementById('intro');
+      if (intro) intro.style.display = 'none';
+
+      const canvas = document.createElement("canvas");
+      document.body.appendChild(canvas);
+      const gl = canvas.getContext("webgl", { xrCompatible: true });
+
+      // (botão já está dentro da intro e foi oculto junto)
+
+      const scene = new THREE.Scene();
+
+      // --- LISTA DE OBRAS DE ARTE (Geometrias) ---
+      const geometries = [
+        new THREE.TorusKnotGeometry(0.15, 0.05, 100, 16), // Nó (Atual)
+        new THREE.IcosahedronGeometry(0.2, 0),            // Diamante
+        new THREE.SphereGeometry(0.2, 32, 32),            // Esfera Perfeita
+        new THREE.BoxGeometry(0.28, 0.28, 0.28),          // Cubo Clássico
+        new THREE.ConeGeometry(0.22, 0.34, 32),           // Cone Escultural
+        new THREE.CylinderGeometry(0.2, 0.2, 0.34, 32),   // Coluna Contemporânea
+        new THREE.TorusGeometry(0.22, 0.08, 24, 48),      // Anel Elegante
+        new THREE.DodecahedronGeometry(0.22, 0),          // Dodecaedro
+        new THREE.OctahedronGeometry(0.22, 0),            // Octaedro
+        new THREE.TetrahedronGeometry(0.22, 0)            // Tetraedro
+      ];
+      
+      let currentGeoIndex = 0;
+
+      // Material Dourado Brilhante
+      const material = new THREE.MeshStandardMaterial({ 
+        color: 0xffd700, 
+        roughness: 0.2,
+        metalness: 1.0
+      });
+
+      let sculpture = new THREE.Mesh(geometries[0], material);
+      sculpture.position.set(0, 0, -0.8);
+      scene.add(sculpture);
+
+      // Iluminação
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+      scene.add(ambientLight);
+      const spotLight = new THREE.DirectionalLight(0xffffff, 1.5);
+      spotLight.position.set(0, 2, 0.5);
+      scene.add(spotLight);
+
+      // --- RENDERIZADOR E CÂMERA ---
+      const renderer = new THREE.WebGLRenderer({
+        alpha: true,
+        preserveDrawingBuffer: true,
+        canvas: canvas,
+        context: gl
+      });
+      renderer.autoClear = false;
+
+      const camera = new THREE.PerspectiveCamera();
+      camera.matrixAutoUpdate = false;
+
+      // --- SESSÃO AR ---
+      const session = await navigator.xr.requestSession("immersive-ar", {
+          requiredFeatures: ['hit-test'] // Solicita recurso de detecção de toque
+      });
+      
+      session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
+      const referenceSpace = await session.requestReferenceSpace('local');
+
+      // --- INTERAÇÃO: MUDAR A OBRA AO TOCAR ---
+      // Este evento escuta quando você toca na tela (select)
+      session.addEventListener("select", () => {
+        // 1. Remove a obra atual
+        scene.remove(sculpture);
+        
+        // 2. Avança para a próxima geometria da lista
+        currentGeoIndex = (currentGeoIndex + 1) % geometries.length;
+        
+        // 3. Cria a nova escultura
+        sculpture = new THREE.Mesh(geometries[currentGeoIndex], material);
+        sculpture.position.set(0, 0, -0.8); // Mantém a posição
+        
+        // 4. Adiciona na cena
+        scene.add(sculpture);
+      });
+
+      // Loop de Renderização
+      const onXRFrame = (time, frame) => {
+        session.requestAnimationFrame(onXRFrame);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, session.renderState.baseLayer.framebuffer);
+
+        const pose = frame.getViewerPose(referenceSpace);
+
+        if (pose) {
+          const view = pose.views[0];
+          const viewport = session.renderState.baseLayer.getViewport(view);
+          renderer.setSize(viewport.width, viewport.height);
+
+          camera.matrix.fromArray(view.transform.matrix);
+          camera.projectionMatrix.fromArray(view.projectionMatrix);
+          camera.updateMatrixWorld(true);
+
+          // Animação contínua (Rotação)
+          sculpture.rotation.x += 0.01;
+          sculpture.rotation.y += 0.01;
+
+          renderer.render(scene, camera);
+        }
+      };
+
+      session.requestAnimationFrame(onXRFrame);
+    }
+  </script>
+</body>
+</html>
